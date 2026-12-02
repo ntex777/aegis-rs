@@ -1,0 +1,17 @@
+[package]
+name = "aegis-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only command line viewer for Aegis Authenticator backups"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "aegis"
+path = "src/main.rs"
+
+[dependencies]
+aegis-core = { path = "../aegis-core" }
+clap = { version = "4", features = ["derive"] }
+rpassword = "7"
+crossterm = "0.28"
+zeroize = "1"

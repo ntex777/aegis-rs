@@ -1,0 +1,22 @@
+[package]
+name = "aegis-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only desktop viewer for Aegis Authenticator backups"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "aegis-gui"
+path = "src/main.rs"
+
+[dependencies]
+aegis-core = { path = "../aegis-core" }
+eframe = "0.31"
+arboard = "3"
+rfd = { version = "0.15", optional = true }
+zeroize = "1"
+
+[features]
+default = ["browse"]
+# Native file-open dialog for the Browse button.
+browse = ["dep:rfd"]
