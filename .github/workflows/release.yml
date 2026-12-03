@@ -1,0 +1,21 @@
+name: build
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test -p aegis-core --locked
+      - run: cargo build --release --locked
+      - run: |
+          Compress-Archive target\release\aegis.exe,target\release\aegis-gui.exe aegis-windows-x64.zip
+          (Get-FileHash aegis-windows-x64.zip).Hash | Out-File SHA256.txt
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            aegis-windows-x64.zip
+            SHA256.txt
