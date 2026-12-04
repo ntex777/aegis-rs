@@ -9,7 +9,10 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
 
@@ -24,12 +27,10 @@ jobs:
       - name: Tests
         run: cargo test -p aegis-core --locked
 
-  release:
+  package-windows:
     if: startsWith(github.ref, 'refs/tags/')
     needs: test
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v6
 
@@ -45,13 +46,81 @@ jobs:
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
             Out-File -Encoding ascii dist/SHA256SUMS.txt
           Compress-Archive dist/* "aegis-windows-x64-${{ github.ref_name }}.zip"
-          (Get-FileHash "aegis-windows-x64-${{ github.ref_name }}.zip" -Algorithm SHA256).Hash.ToLower() |
-            Out-File -Encoding ascii zip-sha256.txt
+          $h = (Get-FileHash "aegis-windows-x64-${{ github.ref_name }}.zip" -Algorithm SHA256).Hash.ToLower()
+          "$h  aegis-windows-x64-${{ github.ref_name }}.zip" | Out-File -Encoding ascii windows-sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            aegis-windows-x64-${{ github.ref_name }}.zip
+            windows-sha256.txt
+
+  package-linux:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Built inside Rocky Linux 8 (glibc 2.28) so the binaries also run on
+      # RHEL / CentOS Stream / Rocky / Alma 8, 9, 10 and Ubuntu 20.04+.
+      - name: Build glibc binaries in a Rocky Linux 8 container
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE":/src -w /src \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" rockylinux:8 bash -euxc '
+            dnf install -y gcc make pkgconf-pkg-config libxkbcommon-devel wayland-devel mesa-libGL-devel libX11-devel
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            . "$HOME/.cargo/env"
+            cargo build --release --locked
+            chown -R "$HOST_UID:$HOST_GID" /src/target
+          '
+
+      # Fully static command line build: runs on any x86_64 Linux, including CentOS 7.
+      - name: Build static CLI (musl)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked -p aegis-cli --target x86_64-unknown-linux-musl
+
+      - name: Package
+        run: |
+          mkdir dist
+          cp target/release/aegis target/release/aegis-gui dist/
+          cp target/x86_64-unknown-linux-musl/release/aegis dist/aegis-static
+          cp packaging/README-linux.txt dist/README.txt
+          (cd dist && sha256sum aegis aegis-gui aegis-static > SHA256SUMS.txt)
+          tar -C dist -czf "aegis-linux-x86_64-${{ github.ref_name }}.tar.gz" .
+          sha256sum "aegis-linux-x86_64-${{ github.ref_name }}.tar.gz" > linux-sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            aegis-linux-x86_64-${{ github.ref_name }}.tar.gz
+            linux-sha256.txt
+
+  publish:
+    needs: [package-windows, package-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - run: cat out/windows-sha256.txt out/linux-sha256.txt > out/SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            aegis-windows-x64-${{ github.ref_name }}.zip
-            zip-sha256.txt
+            out/aegis-windows-x64-${{ github.ref_name }}.zip
+            out/aegis-linux-x86_64-${{ github.ref_name }}.tar.gz
+            out/SHA256SUMS.txt
           body_path: RELEASE_NOTES.md
           prerelease: false
