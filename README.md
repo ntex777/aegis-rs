@@ -1,81 +1,39 @@
-# aegis-rs
+Unofficial, read-only viewer for Aegis Authenticator backups (Windows x64 and Linux x86_64).
 
-Unofficial, **read-only** viewer for [Aegis Authenticator](https://github.com/beemdevelopment/Aegis) backups, for Windows and Linux.
-A CLI (`aegis`) and a GUI (`aegis-gui`), written in Rust from Aegis' public vault format
-specification (`docs/vault.md`). Not affiliated with the Aegis project and not a replacement for the app:
-it cannot add, edit or export tokens.
+## What's new
 
-* Decrypts password-protected backups (scrypt -> AES-256-GCM key slot -> AES-256-GCM vault).
-* TOTP (SHA-1/256/512), HOTP and Steam codes. MOTP and Yandex entries are listed but not generated.
-* **Read-only**: never writes or modifies a backup, never touches the network, no telemetry.
-* The password is typed at a prompt; it is not accepted via arguments or environment variables.
-* Secrets live in zeroize-on-drop buffers (best effort). The GUI locks after 5 minutes idle and clears a
-  copied code from the clipboard after 30 s, if the clipboard still holds it.
+**New GUI**
+- Dark theme by default, with a light theme toggle
+- Groups sidebar, plus search across issuer, name and group
+- Sort toggle: original vault order, or favorites first then A-Z
+- Large monospace codes with a countdown bar; codes turn red when 5 seconds or less remain
+- Click a code or the Copy button to copy it
 
-## Download (Windows x64)
+**Security and behaviour fixes**
+- The 5-minute auto-lock now counts any input (typing, scrolling, mouse movement) as activity. Previously it could lock while you were still searching.
+- Copied codes are cleared from the clipboard after 30 seconds, only if the clipboard still holds the code.
+- On Windows, copied codes are kept out of clipboard history (Win+V).
+- The app is now named "Aegis viewer (unofficial)", so it is not mistaken for an official Aegis desktop app.
 
-Get the zip from the [Releases](https://github.com/ntex777/aegis-rs/releases) page.
+**Build and project**
+- Release files are now built by GitHub Actions on `windows-latest`, after the `aegis-core` tests pass. This replaces the earlier cross-compiled build from v1.0.
+- Dependency versions are locked (`Cargo.lock`, built with `--locked`).
+- README rewritten; added `.gitignore` so backups and build output are never committed.
 
-* The binaries are **unsigned**, so SmartScreen warns: *More info -> Run anyway*.
-* Check the download: `Get-FileHash .\aegis-windows-x64-<tag>.zip` and compare with `zip-sha256.txt`.
-* `aegis-gui.exe` needs a graphics driver with OpenGL 2+. On a bare VM or server it may not start;
-  `aegis.exe` works anywhere.
-* Releases are pre-releases until they have been used on real Windows machines. Compare a few codes with your
-  phone before relying on them.
+**Unchanged:** the vault decryption, TOTP/HOTP/Steam code generation and the command line tool are the same as v1.0.
 
-## GUI features
+## Files
+- `aegis-windows-x64-<tag>.zip`: `aegis.exe` (CLI), `aegis-gui.exe` (window), `SHA256SUMS.txt`, `README.txt`
+- `aegis-linux-x86_64-<tag>.tar.gz`: `aegis` and `aegis-gui` (glibc 2.28: RHEL/CentOS Stream/Rocky/Alma 8+, Ubuntu 20.04+), `aegis-static` (static CLI, runs on any x86_64 Linux), `SHA256SUMS.txt`, `README.txt`
+- `SHA256SUMS.txt`: SHA-256 of both archives
 
-* Dark theme by default, with a light toggle
-* Groups sidebar, and search across issuer, name and group
-* Sort toggle: original vault order, or favorites first then A-Z (vault order is the default)
-* Large monospace codes, red when 5 seconds or less remain, with a progress bar
-* Click a code or the Copy button to copy it
-* Auto-lock after 5 minutes without input, clipboard wiped after 30 s
-  (on Windows the copied code is also kept out of clipboard history)
+Check them: PowerShell `Get-FileHash .\aegis-windows-x64-<tag>.zip`, or Linux `sha256sum -c SHA256SUMS.txt`, and compare with the release's `SHA256SUMS.txt`.
 
-## Get a backup
-
-In Aegis: *Settings -> Backups -> Export*, with the vault encrypted by a password. Copy the `.json` to the PC
-(USB, or a synced folder that is not your password database), and delete the copy when you are done.
-
-## Use
-
-    aegis backup.json list [text]
-    aegis backup.json code microsoft
-    aegis backup.json watch [text]
-
-`aegis-gui.exe`: pick the backup, enter the password, search, click Copy.
-
-## Build from source
-
-Install Rust (https://rustup.rs; on Windows the MSVC toolchain needs the Visual Studio Build Tools), then:
-
-    cargo build --release --locked
-
-Binaries: `target/release/aegis[.exe]` and `target/release/aegis-gui[.exe]`.
-
-## Tests
-
-    cargo test -p aegis-core
-
-Covers the RFC 4226 and RFC 6238 test vectors, a synthetic vault built exactly as the spec says, hostile scrypt
-parameters and plain vaults. To also check interoperability with vaults made by the real app, download
-Aegis' own test vaults (password `test`; they belong to the Aegis project and are not stored here):
-
-    mkdir aegis-core/tests/fixtures
-    curl -L -o aegis-core/tests/fixtures/aegis_encrypted.json https://raw.githubusercontent.com/beemdevelopment/Aegis/master/app/src/test/resources/com/beemdevelopment/aegis/importers/aegis_encrypted.json
-    curl -L -o aegis-core/tests/fixtures/aegis_plain.json     https://raw.githubusercontent.com/beemdevelopment/Aegis/master/app/src/test/resources/com/beemdevelopment/aegis/importers/aegis_plain.json
-
-The GitHub Actions workflow downloads them and runs the full test suite on Windows before every release.
-
-## Limits
-
-* HOTP codes use the counter stored in the backup; it is never incremented, so it can lag the phone.
-* A backup is a snapshot: tokens added in Aegis later do not appear until you export again.
-* Memory hygiene is best effort (copies made by the OS, allocator or GUI toolkit cannot be wiped).
-* Steam Guard codes follow the widely documented algorithm; compare one with your phone.
-* Not audited. Keep critical-account tokens (email, banking, Microsoft) in Aegis only.
-
-## Licence
-
-GPL-3.0-or-later, see `LICENSE`.
+## Before you use it
+- **Unsigned:** Windows SmartScreen warns. More info, then Run anyway.
+- **Linux:** the GUI needs OpenGL plus X11 or Wayland libraries, so use `aegis` or `aegis-static` on headless servers.
+- **GUI needs OpenGL 2+:** fine on a normal PC with a GPU driver, may fail on a bare VM or server. `aegis.exe` works anywhere.
+- **Check it first:** compare a few codes with your phone before relying on it.
+- Read-only: it never writes your backup and has no network access. Keep critical accounts (email, banking, Microsoft) in Aegis only.
+- HOTP codes use the counter stored in the backup and can lag your phone.
+- Not affiliated with the Aegis project; it follows their documented vault format.
