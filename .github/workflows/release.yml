@@ -1,21 +1,57 @@
 name: build
+
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
+
 jobs:
-  windows:
+  test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: cargo test -p aegis-core --locked
-      - run: cargo build --release --locked
-      - run: |
-          Compress-Archive target\release\aegis.exe,target\release\aegis-gui.exe aegis-windows-x64.zip
-          (Get-FileHash aegis-windows-x64.zip).Hash | Out-File SHA256.txt
+      - uses: actions/checkout@v6
+
+      - name: Download Aegis' own test vaults (password "test")
+        shell: pwsh
+        run: |
+          $b = "https://raw.githubusercontent.com/beemdevelopment/Aegis/master/app/src/test/resources/com/beemdevelopment/aegis/importers"
+          New-Item -ItemType Directory -Force aegis-core/tests/fixtures | Out-Null
+          Invoke-WebRequest "$b/aegis_encrypted.json" -OutFile aegis-core/tests/fixtures/aegis_encrypted.json
+          Invoke-WebRequest "$b/aegis_plain.json"     -OutFile aegis-core/tests/fixtures/aegis_plain.json
+
+      - name: Tests
+        run: cargo test -p aegis-core --locked
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/aegis.exe, target/release/aegis-gui.exe, packaging/README.txt dist/
+          Get-FileHash dist/aegis.exe, dist/aegis-gui.exe -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Compress-Archive dist/* "aegis-windows-x64-${{ github.ref_name }}.zip"
+          (Get-FileHash "aegis-windows-x64-${{ github.ref_name }}.zip" -Algorithm SHA256).Hash.ToLower() |
+            Out-File -Encoding ascii zip-sha256.txt
+
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
-            aegis-windows-x64.zip
-            SHA256.txt
+            aegis-windows-x64-${{ github.ref_name }}.zip
+            zip-sha256.txt
+          body_path: RELEASE_NOTES.md
+          prerelease: true
