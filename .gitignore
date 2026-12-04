@@ -1,0 +1,7 @@
+/target
+*.exe
+*.kdbx
+aegis-core/tests/fixtures/
+# never commit real backups or exports
+aegis-backup*.json
+*backup*.json
